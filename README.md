@@ -71,10 +71,11 @@ pnpm build
 
 ## Deployment
 
-1. Push the repository to a public GitHub repository.
-2. Import it as a Vite project in Vercel.
-3. Add the three DeepSeek environment variables to Production and Preview.
-4. Deploy, then verify generation in an incognito window.
+在线体验：[Orbit Demo](https://orbit-one-green-83.vercel.app/) · [GitHub 源码](https://github.com/Helmer047/Orbit)
+
+项目已在 Vercel 以 Vite 应用部署，`api/agent/run.ts` 作为服务端接口运行。Vercel 的 Production 和 Preview 环境需要配置 `DEEPSEEK_API_KEY`、`DEEPSEEK_MODEL` 和 `DEEPSEEK_BASE_URL`；真实密钥只应写入服务端环境变量，不应提交到仓库。推送 `main` 后 Vercel 会自动重新部署。
+
+线上验收：2026-12-01，使用自然语言生成了可交互计数器，成功保存版本；平台显示 8/8 项运行保障检查及 3/3 项业务用例通过。第一次模型返回不完整 JSON，使用“从失败步骤重试”后构建成功。模型输出偶发不稳定时可以重试，原有版本会保留。
 
 ## Scope decisions
 
