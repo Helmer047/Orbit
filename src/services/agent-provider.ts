@@ -22,6 +22,7 @@ const responseSchema = z.object({
 interface AgentRequest {
   request: string;
   currentFiles?: ProjectFile[];
+  context?: ReturnType<typeof import("../lib/agent-context").buildAgentContext>;
   images?: AttachedImage[];
   target?: ElementTarget;
   signal?: AbortSignal;
@@ -32,7 +33,7 @@ export interface AgentProviderResult {
   provider: "deepseek";
 }
 
-export async function runAgent({ request, currentFiles, images, target, signal }: AgentRequest): Promise<AgentProviderResult> {
+export async function runAgent({ request, currentFiles, context, images, target, signal }: AgentRequest): Promise<AgentProviderResult> {
   let response: Response;
   try {
     response = await fetch("/api/agent/run", {
@@ -41,6 +42,7 @@ export async function runAgent({ request, currentFiles, images, target, signal }
       body: JSON.stringify({
         request,
         currentFiles,
+        context,
         target,
         images: images?.map(({ name, mimeType, dataUrl }) => ({ name, mimeType, dataUrl })),
       }),

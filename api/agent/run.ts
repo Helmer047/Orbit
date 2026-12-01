@@ -1,7 +1,9 @@
+import { fitContext, isContextOverflow } from "./context-budget.ts";
 type ApiRequest = {
   method?: string;
   body?: {
     request?: string;
+    context?: unknown;
     currentFiles?: Array<{ path: string; code: string }>;
     images?: Array<{ name?: string; mimeType?: string; dataUrl?: string }>;
     target?: { versionId: string; selector: string; tag: string; text: string; html: string; kind?: string; filePath?: string; startLine?: number; endLine?: number; code?: string };
@@ -94,6 +96,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     }
   }
 
+  const memory = req.body?.context;
   const currentFiles = req.body?.currentFiles ?? [];
   const context = currentFiles.length
     ? "Current project files:\n" + currentFiles.map((file) => "--- " + file.path + "\n" + file.code).join("\n\n")
@@ -116,21 +119,15 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       return res.status(400).json({ error: "代码引用与原版本不匹配，请重新选择代码。" });
     }
   }
-  const userText = context + (target ? "\n\nSelected element (reference data):\n" + JSON.stringify(target) : "")
-    + "\n\nUser request:\n" + request;
-  const userContent = images.length
-    ? [
-        { type: "text", text: userText },
-        ...images.map((image) => ({
-          type: "image_url",
-          image_url: { url: image.dataUrl },
-        })),
-      ]
-    : userText;
-
+  const required = context + (target ? "\nSelected element (reference data):\n" + JSON.stringify(target) : "") + "\nUser request:\n" + request;
+  let packed = fitContext(systemPrompt, required, memory, images.length);
+  const overflow = () => res.status(413).json({ code: "CONTEXT_TOO_LARGE", error: "上下文超过模型预算，已保留当前版本。请拆分需求、减少参考图片，或配置更大的 ORBIT_CONTEXT_WINDOW（须与模型容量匹配）；平台不会截断源码后继续生成。" });
+  if (!packed) return overflow();
   try {
     // JSON mode may replace a complex code response with whitespace.
     // Plain mode keeps the response intact; the JSON-only prompt and parser still enforce structure.
+    for (let attempt = 0; attempt < 2; attempt++) {
+    const userContent = images.length ? [{ type: "text", text: packed.text }, ...images.map(image => ({ type: "image_url", image_url: { url: image.dataUrl } }))] : packed.text;
     const response = await fetch(baseUrl + "/chat/completions", {
       method: "POST",
       signal: AbortSignal.timeout(90_000),
@@ -152,6 +149,13 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
     if (!response.ok) {
       const detail = await response.text();
+      if (isContextOverflow(response.status, detail)) {
+        if (attempt === 0) {
+          const fallback = fitContext(systemPrompt, required, memory, images.length, true);
+          if (fallback && fallback.text !== packed.text) { packed = fallback; continue; }
+        }
+        return overflow();
+      }
       return res.status(502).json({
         error: "DeepSeek 请求失败（HTTP " + response.status + "），请检查 Key、额度和"
           + (images.length ? "当前模型是否支持图片输入。" : "模型配置。"),
@@ -163,6 +167,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       choices?: Array<{ finish_reason?: string; message?: { content?: string } }>;
     };
     const choice = payload.choices?.[0];
+    if (choice?.finish_reason === "length") return res.status(502).json({ code: "OUTPUT_TRUNCATED", error: "生成结果超过输出长度限制，未保存不完整代码。请将需求拆成更小的修改后重试。" });
     const content = choice?.message?.content?.trim();
     if (!content) {
       return res.status(502).json({ error: "DeepSeek 未返回生成内容，请重试或缩短需求。", finishReason: choice?.finish_reason });
@@ -172,6 +177,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       return res.status(200).json(extractJson(content));
     } catch {
       return res.status(502).json({ error: "DeepSeek 返回的项目数据不是完整 JSON，请重试或缩短需求。", finishReason: choice?.finish_reason });
+    }
     }
   } catch (error) {
     if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {

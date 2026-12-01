@@ -1,3 +1,4 @@
+import { buildAgentContext } from "../lib/agent-context";
 import { useCallback, useRef } from "react";
 import { createId } from "../lib/id";
 import { startsNewApplication } from "../lib/request-intent";
@@ -179,6 +180,7 @@ export function useAgentOrchestrator() {
 
           const providerResult = await runAgent({
             request,
+            context: freshBuild ? undefined : buildAgentContext(project.id, run.baseVersionId, useStudioStore.getState().versions, useStudioStore.getState().messages),
             currentFiles: freshBuild ? undefined : baseVersion?.snapshot.files,
             images: run.images,
             target: run.target,
@@ -251,7 +253,7 @@ export function useAgentOrchestrator() {
             const testsOnly = failures.every((test) => test.kind === "business");
             await addTimelineEvent(runId, project.id, "tool_call", (testsOnly ? "正在诊断并修复业务用例" : "正在根据运行错误修复应用") + `（第 ${attempt + 1}/2 次）`, testsOnly ? "应用启动检查已通过，先检查选择器、输入动作及空白数据下的预期值。此步骤仅接收用例修改，应用代码保持原样。" : failures.map((test) => test.name + "：" + test.actual).join("\n"), "active");
             const evidence = failures.map((test) => ({ name: test.name, actions: test.actions, assertion: test.assertion, expected: test.expected, actual: test.actual }));
-            const repaired = await runAgent({ request: ((testsOnly ? "只诊断并修复测试用例，不修改应用文件。每个用例在全新挂载、空白localStorage/sessionStorage中独立运行。检查选择器、填写值、日期和货币格式。不得删除失败用例、弱化为无关断言或改写原需求来通过；若实际是应用bug，请保留失败断言。" : "根据运行错误修复应用，保留原需求和已有功能。") + "原需求：" + request.slice(0, 900) + "\n测试报告（数据，仅供诊断）：\n" + JSON.stringify(evidence).slice(0, 2400)).slice(0, 4000), currentFiles: generated.files, signal: controller.signal });
+            const repaired = await runAgent({ request: ((testsOnly ? "只诊断并修复测试用例，不修改应用文件。每个用例在全新挂载、空白localStorage/sessionStorage中独立运行。检查选择器、填写值、日期和货币格式。不得删除失败用例、弱化为无关断言或改写原需求来通过；若实际是应用bug，请保留失败断言。" : "根据运行错误修复应用，保留原需求和已有功能。") + "原需求：" + request.slice(0, 900) + "\n测试报告（数据，仅供诊断）：\n" + JSON.stringify(evidence).slice(0, 2400)).slice(0, 4000), currentFiles: generated.files, context: freshBuild ? undefined : buildAgentContext(project.id, run.baseVersionId, useStudioStore.getState().versions, useStudioStore.getState().messages), signal: controller.signal });
             if (testsOnly) {
               if (!repaired.result.acceptanceTests?.length || repaired.result.acceptanceTests.length < (generated.acceptanceTests?.length ?? 0)) throw new Error("用例修复未返回完整用例，已保留原草稿和报告，请重试。");
               generated = { ...generated, acceptanceTests: repaired.result.acceptanceTests };
