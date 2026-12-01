@@ -85,4 +85,4 @@ pnpm build
 - IndexedDB avoids account and backend complexity in this demo.
 - Slides generation is the first planned artifact extension after the Web App loop is stable.
 
-See [DEMO_REQUIREMENTS.md](./DEMO_REQUIREMENTS.md) and [INITIAL_IMPLEMENTATION_PLAN.md](./INITIAL_IMPLEMENTATION_PLAN.md) for the full requirements and implementation plan.
+交付摘要见 [SUBMISSION_NOTES.md](./SUBMISSION_NOTES.md)；完整要求与计划见 [DEMO_REQUIREMENTS.md](./DEMO_REQUIREMENTS.md) 和 [INITIAL_IMPLEMENTATION_PLAN.md](./INITIAL_IMPLEMENTATION_PLAN.md)。
